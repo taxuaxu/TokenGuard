@@ -299,7 +299,17 @@ STR = {
               "güvensiz bir token kurup aracın onu yakaladığını göster.",
         "en": "Build a token and it is analyzed right here — **build → test**. Craft a "
               "deliberately insecure token and watch the tool catch it."},
-    "bld_alg": {"tr": "Algoritma", "en": "Algorithm"},
+    "bld_alg": {"tr": "Algoritma (token'ın imzası)", "en": "Algorithm (token's signature)"},
+    "bld_alg_help": {
+        "tr": "Token'ın imza yöntemi. Üretici gerçekte yalnız HMAC (HS*) imzalar; "
+              "RS256/ES256/EdDSA yapı-only üretilir (imza doğrulanmaz).",
+        "en": "How the token is signed. The builder can only truly sign HMAC (HS*); "
+              "RS256/ES256/EdDSA are built structure-only (signature not verified)."},
+    "bld_expected_help": {
+        "tr": "Uygulamanın kabul ettiği algoritma. Token'ınkinden farklı seçersen (ör. token "
+              "HS256, beklenen RS256) algoritma karışıklığı (ALG_UNEXPECTED) yakalanır.",
+        "en": "The algorithm the app accepts. Choose one different from the token's (e.g. token "
+              "HS256, expected RS256) to surface algorithm confusion (ALG_UNEXPECTED)."},
     "bld_secret": {"tr": "HMAC sırrı", "en": "HMAC secret"},
     "bld_secret_help": {
         "tr": "Zayıf bir sır (ör. 'secret', 'changeme') seçersen araç onu kurtarır.",
@@ -942,7 +952,9 @@ with tab_build:
 
     _STRONG = "k9$Vq2!xLr8#Tz4@pW7&nB1^mE6*hY3%ZaCdEf"
     c1, c2 = st.columns(2)
-    b_alg = c1.selectbox(t("bld_alg"), ["none", "HS256", "HS384", "HS512"], index=1, key="bld_alg")
+    b_alg = c1.selectbox(t("bld_alg"),
+                         ["none", "HS256", "HS384", "HS512", "RS256", "ES256", "EdDSA"],
+                         index=1, key="bld_alg", help=t("bld_alg_help"))
     b_secret = pick(c2, t("bld_secret"), [
         (L2("secret (zayıf)", "secret (weak)"), "secret"),
         (L2("changeme (zayıf)", "changeme (weak)"), "changeme"),
@@ -993,8 +1005,9 @@ with tab_build:
         (L2("a--b (meşru base64)", "a--b (legit base64)"), "a--b"),
     ], key="bld_kid")
     b_expected = pick(st, t("bld_expected"), [
-        (L2("(yok)", "(none)"), ""), ("RS256", "RS256"), ("ES256", "ES256"), ("HS256", "HS256"),
-    ], key="bld_expected")
+        (L2("(yok)", "(none)"), ""), ("RS256", "RS256"), ("ES256", "ES256"),
+        ("HS256", "HS256"), ("EdDSA", "EdDSA"),
+    ], key="bld_expected", help=t("bld_expected_help"))
     b_extra = pick(st, t("bld_extra"), [
         (L2("(yok)", "(none)"), ""),
         ('{"role":"admin"}', '{"role":"admin"}'),
@@ -1023,16 +1036,19 @@ with tab_build:
                 st.error(t("bld_badjson", err=exc)); ok = False
         if ok:
             try:
+                enc = lambda o: _b64mod.urlsafe_b64encode(
+                    json.dumps(o, separators=(",", ":")).encode()).rstrip(b"=").decode()
+                hdr = {"alg": b_alg, "typ": "JWT"}
+                if b_kid:
+                    hdr["kid"] = b_kid
                 if b_alg == "none":
-                    hdr = {"alg": "none", "typ": "JWT"}
-                    if b_kid:
-                        hdr["kid"] = b_kid
-                    enc = lambda o: _b64mod.urlsafe_b64encode(
-                        json.dumps(o, separators=(",", ":")).encode()).rstrip(b"=").decode()
                     built = f"{enc(hdr)}.{enc(payload)}."
-                else:
+                elif b_alg in ("HS256", "HS384", "HS512"):
                     built = _jwt.encode(payload, b_secret, algorithm=b_alg,
                                         headers=({"kid": b_kid} if b_kid else None))
+                else:  # asymmetric: structure-only (no real key material)
+                    sig = _b64mod.urlsafe_b64encode(b"\xa5" * 64).rstrip(b"=").decode()
+                    built = f"{enc(hdr)}.{enc(payload)}.{sig}"
             except Exception as exc:  # noqa: BLE001
                 st.error(t("bld_err", err=exc))
         if built:
