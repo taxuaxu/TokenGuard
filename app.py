@@ -333,6 +333,7 @@ STR = {
     "bld_badjson": {"tr": "Ek claim JSON'u geçersiz: {err}", "en": "Extra claims JSON invalid: {err}"},
     "bld_err": {"tr": "Token üretilemedi: {err}", "en": "Could not build token: {err}"},
     "bld_send": {"tr": "Statik Analiz sekmesine gönder", "en": "Send to Static analysis tab"},
+    "st_sample": {"tr": "Örnek token seç", "en": "Choose a sample token"},
     "bld_custom_opt": {"tr": "✏️ Özel (yaz)", "en": "✏️ Custom (type)"},
     "bld_custom": {"tr": "Özel değer", "en": "Custom value"},
     "lang_label": {"tr": "🌐 Dil / Language", "en": "🌐 Language / Dil"},
@@ -470,6 +471,41 @@ def pick(container, label, choices, key, help=None, numeric=False):
             return int(container.number_input(t("bld_custom"), value=0, step=1, key=key + "_n"))
         return container.text_input(t("bld_custom"), key=key + "_t").strip()
     return choices[labels.index(sel)][1]
+
+
+def _demo_token(kind):
+    """Generate a fresh demo JWT (time-anchored so it is never stale)."""
+    import base64 as _b
+    import json as _json
+    import time as _tm
+
+    import jwt as _j
+    now = int(_tm.time())
+    strong = "k9$Vq2!xLr8#Tz4@pW7&nB1^mE6*hY3%ZaCdEf"
+    enc = lambda o: _b.urlsafe_b64encode(
+        _json.dumps(o, separators=(",", ":")).encode()).rstrip(b"=").decode()
+    base = {"iss": "https://auth.lab.local", "aud": "tokenguard-api", "sub": "alice",
+            "iat": now, "nbf": now, "exp": now + 900}
+    if kind == "none":
+        return enc({"alg": "none", "typ": "JWT"}) + "." + enc({"sub": "alice", "role": "admin"}) + "."
+    if kind == "weak":
+        return _j.encode({**base, "password": "hunter2"}, "secret", algorithm="HS256")
+    if kind == "expired":
+        return _j.encode({**base, "iat": now - 7200, "nbf": now - 7200, "exp": now - 3600},
+                         strong, algorithm="HS256")
+    if kind == "long":
+        return _j.encode({**base, "exp": now + 365 * 86400}, strong, algorithm="HS256")
+    if kind == "ssn":
+        return _j.encode({**base, "ref_no": "123-45-6789"}, strong, algorithm="HS256")
+    if kind == "kid":
+        return _j.encode(base, strong, algorithm="HS256", headers={"kid": "' OR '1'='1"})
+    return _j.encode(base, strong, algorithm="HS256")  # clean
+
+
+def _load_sample():
+    kind = st.session_state.get("_pre_map", {}).get(st.session_state.get("st_sample_sel"))
+    if kind:
+        st.session_state["tok"] = _demo_token(kind)
 
 
 def loc_finding(f):
@@ -900,11 +936,24 @@ with tab_static:
                             help=t("st_groups_help"))
     cc1, cc2 = st.columns(2)
     max_life_h = cc1.number_input(t("st_maxlife"), 1, 8760, 24, help=t("st_maxlife_help"))
-    expected = cc2.text_input(t("st_expected"), "", help=t("st_expected_help"))
+    expected = pick(cc2, t("st_expected"), [
+        (L2("(yok)", "(none)"), ""), ("RS256", "RS256"), ("ES256", "ES256"),
+        ("HS256", "HS256"), ("EdDSA", "EdDSA"),
+    ], key="st_expected", help=t("st_expected_help"))
 
+    _pre = {
+        L2("✏️ Özel (yapıştır)", "✏️ Custom (paste)"): None,
+        L2("alg=none (sahte admin)", "alg=none (forged admin)"): "none",
+        L2("Zayıf anahtar + şifre", "Weak key + password"): "weak",
+        L2("Süresi dolmuş", "Expired"): "expired",
+        L2("Aşırı ömür (1 yıl)", "Excessive lifetime (1y)"): "long",
+        L2("Hassas veri (SSN değeri)", "Sensitive data (SSN value)"): "ssn",
+        L2("kid enjeksiyonu (SQL)", "kid injection (SQL)"): "kid",
+        L2("Temiz token", "Clean token"): "clean",
+    }
+    st.session_state["_pre_map"] = _pre
+    st.selectbox(t("st_sample"), list(_pre), key="st_sample_sel", on_change=_load_sample)
     token = st.text_area(t("st_token"), height=120, placeholder="eyJ...", key="tok")
-    st.button(t("st_load_sample"),
-              on_click=lambda: st.session_state.update(tok=SAMPLE_NONE))
 
     with st.expander(t("sev_expander")):
         st.markdown(t("sev_body"))
