@@ -323,6 +323,8 @@ STR = {
     "bld_badjson": {"tr": "Ek claim JSON'u geçersiz: {err}", "en": "Extra claims JSON invalid: {err}"},
     "bld_err": {"tr": "Token üretilemedi: {err}", "en": "Could not build token: {err}"},
     "bld_send": {"tr": "Statik Analiz sekmesine gönder", "en": "Send to Static analysis tab"},
+    "bld_custom_opt": {"tr": "✏️ Özel (yaz)", "en": "✏️ Custom (type)"},
+    "bld_custom": {"tr": "Özel değer", "en": "Custom value"},
     "lang_label": {"tr": "🌐 Dil / Language", "en": "🌐 Language / Dil"},
 }
 
@@ -441,6 +443,23 @@ NOTE_TR = {
 
 def is_tr() -> bool:
     return st.session_state.get("lang", "tr") == "tr"
+
+
+def L2(tr, en):
+    return tr if is_tr() else en
+
+
+def pick(container, label, choices, key, help=None, numeric=False):
+    """A dropdown of preset (label, value) pairs plus a custom option that reveals
+    a free input. Returns the chosen value (or the typed custom value)."""
+    labels = [c[0] for c in choices]
+    custom = t("bld_custom_opt")
+    sel = container.selectbox(label, labels + [custom], key=key + "_s", help=help)
+    if sel == custom:
+        if numeric:
+            return int(container.number_input(t("bld_custom"), value=0, step=1, key=key + "_n"))
+        return container.text_input(t("bld_custom"), key=key + "_t").strip()
+    return choices[labels.index(sel)][1]
 
 
 def loc_finding(f):
@@ -921,23 +940,67 @@ with tab_build:
     st.subheader(t("bld_title"))
     st.info(t("bld_intro"))
 
+    _STRONG = "k9$Vq2!xLr8#Tz4@pW7&nB1^mE6*hY3%ZaCdEf"
     c1, c2 = st.columns(2)
-    b_alg = c1.selectbox(t("bld_alg"), ["none", "HS256", "HS384", "HS512"], index=1)
-    b_secret = c2.text_input(t("bld_secret"), "secret", help=t("bld_secret_help"),
-                             disabled=(b_alg == "none"))
+    b_alg = c1.selectbox(t("bld_alg"), ["none", "HS256", "HS384", "HS512"], index=1, key="bld_alg")
+    b_secret = pick(c2, t("bld_secret"), [
+        (L2("secret (zayıf)", "secret (weak)"), "secret"),
+        (L2("changeme (zayıf)", "changeme (weak)"), "changeme"),
+        (L2("123456 (zayıf)", "123456 (weak)"), "123456"),
+        (L2("password (zayıf)", "password (weak)"), "password"),
+        (L2("güçlü rastgele (güvenli)", "strong random (safe)"), _STRONG),
+    ], key="bld_secret", help=t("bld_secret_help"))
+
     c3, c4, c5 = st.columns(3)
-    b_sub = c3.text_input(t("bld_sub"), "alice")
-    b_iss = c4.text_input(t("bld_iss"), "https://auth.lab.local")
-    b_aud = c5.text_input(t("bld_aud"), "tokenguard-api")
+    b_sub = pick(c3, t("bld_sub"), [
+        ("alice", "alice"), ("bob", "bob"), ("admin", "admin"),
+        ("service-account", "service-account"),
+    ], key="bld_sub")
+    b_iss = pick(c4, t("bld_iss"), [
+        ("https://auth.lab.local", "https://auth.lab.local"),
+        ("https://accounts.google.com", "https://accounts.google.com"),
+        (L2("(boş = atla)", "(empty = omit)"), ""),
+    ], key="bld_iss")
+    b_aud = pick(c5, t("bld_aud"), [
+        ("tokenguard-api", "tokenguard-api"),
+        (L2("çoklu [api, reports]", "multi [api, reports]"), ["tokenguard-api", "reports-api"]),
+        (L2("(boş = atla)", "(empty = omit)"), ""),
+    ], key="bld_aud")
+
     c6, c7, c8 = st.columns(3)
-    b_exp_on = c6.checkbox(t("bld_exp_on"), True)
-    b_life = c7.number_input(t("bld_life"), value=15, step=5, help=t("bld_life_help"))
-    b_nbf = c8.number_input(t("bld_nbf"), value=0, step=1)
+    b_exp_on = c6.checkbox(t("bld_exp_on"), True, key="bld_exp_on")
+    b_life = pick(c7, t("bld_life"), [
+        (L2("15 dk (normal)", "15 min (normal)"), 15),
+        (L2("-5 dk (süresi dolmuş)", "-5 min (expired)"), -5),
+        (L2("60 dk", "60 min"), 60),
+        (L2("1440 dk (1 gün)", "1440 min (1 day)"), 1440),
+        (L2("525600 dk (1 yıl, aşırı)", "525600 min (1 yr, excessive)"), 525600),
+    ], key="bld_life", help=t("bld_life_help"), numeric=True)
+    b_nbf = pick(c8, t("bld_nbf"), [
+        (L2("0 (yok)", "0 (none)"), 0),
+        (L2("1 dk (saat kayması)", "1 min (clock skew)"), 1),
+        (L2("60 dk (geçersiz)", "60 min (invalid)"), 60),
+        (L2("525600 dk (1 yıl)", "525600 min (1 yr)"), 525600),
+    ], key="bld_nbf", numeric=True)
+
     c9, c10 = st.columns(2)
-    b_pwd = c9.checkbox(t("bld_pwd"), False)
-    b_kid = c10.text_input(t("bld_kid"), "")
-    b_expected = st.text_input(t("bld_expected"), "")
-    b_extra = st.text_area(t("bld_extra"), "", height=70, placeholder='{"role": "admin"}')
+    b_pwd = c9.checkbox(t("bld_pwd"), False, key="bld_pwd")
+    b_kid = pick(c10, t("bld_kid"), [
+        (L2("(yok)", "(none)"), ""),
+        ("signing-key.v1 (normal)", "signing-key.v1"),
+        (L2("../../etc/passwd (traversal)", "../../etc/passwd (traversal)"), "../../../../etc/passwd"),
+        ("' OR '1'='1 (SQL)", "' OR '1'='1"),
+        (L2("a--b (meşru base64)", "a--b (legit base64)"), "a--b"),
+    ], key="bld_kid")
+    b_expected = pick(st, t("bld_expected"), [
+        (L2("(yok)", "(none)"), ""), ("RS256", "RS256"), ("ES256", "ES256"), ("HS256", "HS256"),
+    ], key="bld_expected")
+    b_extra = pick(st, t("bld_extra"), [
+        (L2("(yok)", "(none)"), ""),
+        ('{"role":"admin"}', '{"role":"admin"}'),
+        ('{"ref_no":"123-45-6789"} (SSN)', '{"ref_no":"123-45-6789"}'),
+        ('{"cvv":"123"}', '{"cvv":"123"}'),
+    ], key="bld_extra")
 
     if st.button(t("bld_go"), type="primary", key="build_go"):
         now = int(time.time())
