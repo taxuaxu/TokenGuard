@@ -157,8 +157,8 @@ def _build():
          "expired 10s ago — within clock-skew tolerance, legitimately still accepted")
     _add(_signed(claims(iat=NOW - 2 * DAY - 900, nbf=NOW - 2 * DAY - 900, exp=NOW - 2 * DAY)),
          ["EXPIRED"], "expired 2 days ago (15m original lifetime)")
-    _add(_signed(claims(context={"session": {"ssn": "123-45-6789"}})), ["SENSITIVE_DATA"],
-         "ssn nested two levels deep (known key)")
+    _add(_signed(claims(context={"session": {"tc_kimlik_no": "10000000146"}})),
+         ["SENSITIVE_DATA"], "TC Kimlik No nested two levels deep (known key)")
     _add(_signed(claims(password="hunter2")), ["SENSITIVE_DATA"], "password in payload")
     _add(_signed(claims(api_key="AK-9c1f2e")), ["SENSITIVE_DATA"], "api_key in payload")
     _add(_signed(claims(credit_card="4111111111111111")), ["SENSITIVE_DATA"],
@@ -188,8 +188,8 @@ def _build():
     # The keyword list for sensitive data is finite, so genuinely sensitive values
     # stored under unusual field names are not detected.
     # =================================================================
-    _add(_signed(claims(social_security_number="123-45-6789")), ["SENSITIVE_DATA"],
-         "SSN under 'social_security_number' (not in the keyword list)")
+    _add(_signed(claims(ref_no="10000000146")), ["SENSITIVE_DATA"],
+         "TC Kimlik No under a non-obvious key, caught by value pattern")
     _add(_signed(claims(cvv="123")), ["SENSITIVE_DATA"],
          "card CVV under 'cvv' (not in the keyword list)")
     _add(_signed(claims(iban="TR12 0006 1005 1978 6457 8413 26")), ["SENSITIVE_DATA"],

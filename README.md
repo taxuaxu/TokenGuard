@@ -114,9 +114,9 @@ baseline (1.0 vs. 0.98, one jwt_tool false positive) while also covering claim-l
 For a more honest measure, a separate **hand-labeled hard set** of 100 adversarial cases,
 written independently of the rules, first exposed concrete gaps (precision 0.75, recall
 0.85). Addressing them — clock-skew tolerance for `exp`/`nbf`, context-aware lifetime
-(refresh tokens are not flagged), a tighter `kid` pattern, and value-pattern plus an
-expanded keyword list for sensitive data — raised the independent score to **precision 0.98
-and recall 0.96**. Two documented limitations remain: the value heuristic can over-match a
+(refresh tokens are not flagged), a tighter `kid` pattern, and value-pattern (SSN,
+IBAN, Luhn card, TC Kimlik No) plus an expanded keyword list for sensitive data — raised the
+independent score to **precision 0.98 and recall 0.96**. Two documented limitations remain: the value heuristic can over-match a
 coincidentally valid card number, and a secret under a generic free-text claim is still
 missed. This iteration, on data independent of the rules, is the better reflection of
 real-world behavior than the perfect score on the self-derived set.

@@ -121,7 +121,8 @@ SENSITIVE_KEYS = {
     "password", "passwd", "pwd", "secret", "client_secret", "api_key", "apikey",
     "private_key", "secret_key", "access_key", "refresh_token", "session_token",
     # national / financial identifiers
-    "ssn", "social_security_number", "sin", "nino", "tax_id", "taxid", "ein",
+    "ssn", "social_security_number", "sin", "nino", "national_id",
+    "tc_kimlik_no", "tckn", "tc_no", "kimlik_no", "tax_id", "taxid", "ein",
     "credit_card", "card_number", "cardnumber", "cc_number", "cvv", "cvc", "pin",
     "iban", "bank_account", "account_number", "routing_number", "sort_code",
     # personal data
@@ -136,6 +137,20 @@ _VALUE_PATTERNS = [
     ("IBAN", re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b")),
 ]
 _CARD_CANDIDATE = re.compile(r"\b(?:\d[ -]?){13,19}\b")
+_TC_CANDIDATE = re.compile(r"\b\d{11}\b")
+
+
+def _tc_kimlik_ok(s: str) -> bool:
+    """Validate a Turkish national ID (TC Kimlik No) by its checksum digits, so
+    only genuine numbers are flagged, not any 11-digit value."""
+    d = [int(c) for c in s if c.isdigit()]
+    if len(d) != 11 or d[0] == 0:
+        return False
+    if (sum(d[0:10]) % 10) != d[10]:
+        return False
+    if ((((d[0] + d[2] + d[4] + d[6] + d[8]) * 7) - (d[1] + d[3] + d[5] + d[7])) % 10) != d[9]:
+        return False
+    return True
 
 
 def _luhn_ok(s: str) -> bool:
@@ -157,6 +172,9 @@ def _value_sensitive(value: str):
     for label, pat in _VALUE_PATTERNS:
         if pat.search(value):
             return label
+    for cand in _TC_CANDIDATE.findall(value):
+        if _tc_kimlik_ok(cand):
+            return "TC-kimlik"
     for cand in _CARD_CANDIDATE.findall(value):
         if _luhn_ok(cand):
             return "credit-card"

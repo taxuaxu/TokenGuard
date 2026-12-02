@@ -273,3 +273,14 @@ def test_sensitive_detected_by_value_pattern_ssn():
 def test_sensitive_detected_under_newly_known_key():
     tok = make({"iss": "i", "aud": "a", "iat": NOW, "exp": NOW + 600, "cvv": "123"})
     assert "SENSITIVE_DATA" in ids(tok)
+
+
+def test_tc_kimlik_no_detected_by_value():
+    tok = make({"iss": "i", "aud": "a", "iat": NOW, "exp": NOW + 600, "ref_no": "10000000146"})
+    assert "SENSITIVE_DATA" in ids(tok)
+
+
+def test_random_11_digits_not_flagged_as_tc():
+    # 11 digits that fail the TC checksum must NOT be flagged.
+    tok = make({"iss": "i", "aud": "a", "iat": NOW, "exp": NOW + 600, "order": "12345678901"})
+    assert "SENSITIVE_DATA" not in ids(tok)
