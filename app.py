@@ -292,6 +292,37 @@ STR = {
     "tl_notyet": {"tr": "henüz geçerli değil", "en": "not yet valid"},
     "tl_active": {"tr": "aktif", "en": "active"},
     "tl_info": {"tr": "bilgi", "en": "info"},
+    "tab_build": {"tr": "Token Üretici", "en": "Token Builder"},
+    "bld_title": {"tr": "Bir JWT üret ve test et", "en": "Build and test a JWT"},
+    "bld_intro": {
+        "tr": "Bir token üret; aynı ekranda analiz edilir — **üret → test et**. Kasıtlı olarak "
+              "güvensiz bir token kurup aracın onu yakaladığını göster.",
+        "en": "Build a token and it is analyzed right here — **build → test**. Craft a "
+              "deliberately insecure token and watch the tool catch it."},
+    "bld_alg": {"tr": "Algoritma", "en": "Algorithm"},
+    "bld_secret": {"tr": "HMAC sırrı", "en": "HMAC secret"},
+    "bld_secret_help": {
+        "tr": "Zayıf bir sır (ör. 'secret', 'changeme') seçersen araç onu kurtarır.",
+        "en": "Pick a weak secret (e.g. 'secret', 'changeme') to see it recovered."},
+    "bld_sub": {"tr": "Konu (sub)", "en": "Subject (sub)"},
+    "bld_iss": {"tr": "Verici (iss) — boş = atla", "en": "Issuer (iss) — empty = omit"},
+    "bld_aud": {"tr": "Hedef kitle (aud) — boş = atla", "en": "Audience (aud) — empty = omit"},
+    "bld_exp_on": {"tr": "exp ekle", "en": "include exp"},
+    "bld_life": {"tr": "Ömür (dakika)", "en": "Lifetime (minutes)"},
+    "bld_life_help": {"tr": "Negatif = süresi dolmuş; çok büyük = aşırı ömür.",
+                      "en": "Negative = expired; very large = excessive lifetime."},
+    "bld_nbf": {"tr": "nbf kayması (dakika, +gelecek)", "en": "nbf offset (minutes, +future)"},
+    "bld_pwd": {"tr": "Payload'a şifre ekle (hassas veri)", "en": "Add a password claim (sensitive)"},
+    "bld_kid": {"tr": "kid başlığı (opsiyonel — enjeksiyon dene)",
+                "en": "kid header (optional — try injection)"},
+    "bld_expected": {"tr": "Beklenen algoritma (opsiyonel — karışıklık için)",
+                     "en": "Expected algorithm (optional — for confusion)"},
+    "bld_extra": {"tr": "Ek claim'ler (JSON, opsiyonel)", "en": "Extra claims (JSON, optional)"},
+    "bld_go": {"tr": "Üret ve analiz et", "en": "Build and analyze"},
+    "bld_token": {"tr": "Üretilen token", "en": "Generated token"},
+    "bld_badjson": {"tr": "Ek claim JSON'u geçersiz: {err}", "en": "Extra claims JSON invalid: {err}"},
+    "bld_err": {"tr": "Token üretilemedi: {err}", "en": "Could not build token: {err}"},
+    "bld_send": {"tr": "Statik Analiz sekmesine gönder", "en": "Send to Static analysis tab"},
     "lang_label": {"tr": "🌐 Dil / Language", "en": "🌐 Language / Dil"},
 }
 
@@ -749,8 +780,9 @@ st.markdown(
     f"<p>{t('subtitle')}</p></div>", unsafe_allow_html=True)
 server_controls()
 
-tab_dash, tab_static, tab_active, tab_mcp, tab_eval = st.tabs(
-    [t("tab_overview"), t("tab_static"), t("tab_active"), t("tab_mcp"), t("tab_eval")])
+tab_dash, tab_static, tab_build, tab_active, tab_mcp, tab_eval = st.tabs(
+    [t("tab_overview"), t("tab_static"), t("tab_build"), t("tab_active"), t("tab_mcp"),
+     t("tab_eval")])
 
 
 # ================================================================= Overview
@@ -879,6 +911,95 @@ with tab_static:
                                     json.dumps([f.to_dict() for f in findings], indent=2),
                                     file_name="tokenguard_findings.json",
                                     use_container_width=True)
+
+
+# ================================================================= Token Builder
+with tab_build:
+    import base64 as _b64mod
+    import jwt as _jwt
+
+    st.subheader(t("bld_title"))
+    st.info(t("bld_intro"))
+
+    c1, c2 = st.columns(2)
+    b_alg = c1.selectbox(t("bld_alg"), ["none", "HS256", "HS384", "HS512"], index=1)
+    b_secret = c2.text_input(t("bld_secret"), "secret", help=t("bld_secret_help"),
+                             disabled=(b_alg == "none"))
+    c3, c4, c5 = st.columns(3)
+    b_sub = c3.text_input(t("bld_sub"), "alice")
+    b_iss = c4.text_input(t("bld_iss"), "https://auth.lab.local")
+    b_aud = c5.text_input(t("bld_aud"), "tokenguard-api")
+    c6, c7, c8 = st.columns(3)
+    b_exp_on = c6.checkbox(t("bld_exp_on"), True)
+    b_life = c7.number_input(t("bld_life"), value=15, step=5, help=t("bld_life_help"))
+    b_nbf = c8.number_input(t("bld_nbf"), value=0, step=1)
+    c9, c10 = st.columns(2)
+    b_pwd = c9.checkbox(t("bld_pwd"), False)
+    b_kid = c10.text_input(t("bld_kid"), "")
+    b_expected = st.text_input(t("bld_expected"), "")
+    b_extra = st.text_area(t("bld_extra"), "", height=70, placeholder='{"role": "admin"}')
+
+    if st.button(t("bld_go"), type="primary", key="build_go"):
+        now = int(time.time())
+        payload = {"sub": b_sub, "iat": now}
+        if b_iss:
+            payload["iss"] = b_iss
+        if b_aud:
+            payload["aud"] = b_aud
+        if b_nbf:
+            payload["nbf"] = now + int(b_nbf) * 60
+        if b_exp_on:
+            payload["exp"] = now + int(b_life) * 60
+        if b_pwd:
+            payload["password"] = "hunter2"
+        built, ok = None, True
+        if b_extra.strip():
+            try:
+                payload.update(json.loads(b_extra))
+            except Exception as exc:  # noqa: BLE001
+                st.error(t("bld_badjson", err=exc)); ok = False
+        if ok:
+            try:
+                if b_alg == "none":
+                    hdr = {"alg": "none", "typ": "JWT"}
+                    if b_kid:
+                        hdr["kid"] = b_kid
+                    enc = lambda o: _b64mod.urlsafe_b64encode(
+                        json.dumps(o, separators=(",", ":")).encode()).rstrip(b"=").decode()
+                    built = f"{enc(hdr)}.{enc(payload)}."
+                else:
+                    built = _jwt.encode(payload, b_secret, algorithm=b_alg,
+                                        headers=({"kid": b_kid} if b_kid else None))
+            except Exception as exc:  # noqa: BLE001
+                st.error(t("bld_err", err=exc))
+        if built:
+            st.session_state["built"] = built
+
+    built = st.session_state.get("built")
+    if built:
+        st.caption(t("bld_token"))
+        st.code(built, language=None)
+        st.button(t("bld_send"), key="build_send",
+                  on_click=lambda: st.session_state.update(tok=built))
+        try:
+            parsed = parse_token(built)
+        except TokenParseError as exc:
+            st.error(t("st_parse_err", err=exc))
+        else:
+            cfg = AnalysisConfig(expected_algs=[a.strip() for a in b_expected.split(",")
+                                                if a.strip()] or None)
+            findings = analyze(parsed, config=cfg)
+            render_risk_banner(findings)
+            bl, br = st.columns(2)
+            bl.caption(t("st_header")); bl.json(parsed.header)
+            br.caption(t("st_payload")); br.json(parsed.payload)
+            render_timeline(parsed.payload, cfg.current_time())
+            st.write("")
+            st.subheader(t("st_findings", n=len(findings)))
+            if not findings:
+                st.success(t("st_no_issues"))
+            else:
+                render_findings(findings)
 
 
 # ================================================================= Active
