@@ -495,8 +495,8 @@ def _demo_token(kind):
                          strong, algorithm="HS256")
     if kind == "long":
         return _j.encode({**base, "exp": now + 365 * 86400}, strong, algorithm="HS256")
-    if kind == "ssn":
-        return _j.encode({**base, "ref_no": "123-45-6789"}, strong, algorithm="HS256")
+    if kind == "tc":
+        return _j.encode({**base, "ref_no": "10000000146"}, strong, algorithm="HS256")
     if kind == "kid":
         return _j.encode(base, strong, algorithm="HS256", headers={"kid": "' OR '1'='1"})
     return _j.encode(base, strong, algorithm="HS256")  # clean
@@ -947,7 +947,7 @@ with tab_static:
         L2("Zayıf anahtar + şifre", "Weak key + password"): "weak",
         L2("Süresi dolmuş", "Expired"): "expired",
         L2("Aşırı ömür (1 yıl)", "Excessive lifetime (1y)"): "long",
-        L2("Hassas veri (SSN değeri)", "Sensitive data (SSN value)"): "ssn",
+        L2("Hassas veri (TC Kimlik No)", "Sensitive data (TC ID no.)"): "tc",
         L2("kid enjeksiyonu (SQL)", "kid injection (SQL)"): "kid",
         L2("Temiz token", "Clean token"): "clean",
     }
@@ -1060,7 +1060,7 @@ with tab_build:
     b_extra = pick(st, t("bld_extra"), [
         (L2("(yok)", "(none)"), ""),
         ('{"role":"admin"}', '{"role":"admin"}'),
-        ('{"ref_no":"123-45-6789"} (SSN)', '{"ref_no":"123-45-6789"}'),
+        ('{"ref_no":"10000000146"} (TC Kimlik No)', '{"ref_no":"10000000146"}'),
         ('{"cvv":"123"}', '{"cvv":"123"}'),
     ], key="bld_extra")
 

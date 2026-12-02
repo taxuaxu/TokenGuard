@@ -36,9 +36,9 @@ show("Weak key + sensitive data",
 
 # 3) sensitive value by pattern (SSN under a non-obvious key) + long lifetime
 show("Sensitive value by pattern + long lifetime",
-     jwt.encode({"iss": "i", "aud": "a", "sub": "dave", "ref_no": "123-45-6789",
+     jwt.encode({"iss": "i", "aud": "a", "sub": "dave", "ref_no": "10000000146",
                  "iat": NOW, "exp": NOW + 400 * 86400}, STRONG, algorithm="HS256"),
-     "SENSITIVE_DATA (SSN caught by value) + LONG_LIFETIME")
+     "SENSITIVE_DATA (TC Kimlik No caught by value) + LONG_LIFETIME")
 
 # 4) clean, valid token
 show("Clean / secure token",
