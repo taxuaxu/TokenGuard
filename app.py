@@ -333,6 +333,13 @@ STR = {
     "bld_badjson": {"tr": "Ek claim JSON'u geçersiz: {err}", "en": "Extra claims JSON invalid: {err}"},
     "bld_err": {"tr": "Token üretilemedi: {err}", "en": "Could not build token: {err}"},
     "bld_send": {"tr": "Statik Analiz sekmesine gönder", "en": "Send to Static analysis tab"},
+    "bld_wordlist": {"tr": "Yaygın sırlar sözlüğü (zayıf anahtar tespiti)",
+                     "en": "Common secrets wordlist (weak-key detection)"},
+    "bld_wordlist_note": {
+        "tr": "Araç, HMAC token'larını bu {n} yaygın sırla imzayı yeniden hesaplayarak dener. "
+              "Bu listedeki bir sırla imzalanmış token kırılır → WEAK_KEY.",
+        "en": "The tool recomputes the signature with each of these {n} common secrets. A token "
+              "signed with any of them is cracked → WEAK_KEY."},
     "st_sample": {"tr": "Örnek token seç", "en": "Choose a sample token"},
     "bld_custom_opt": {"tr": "✏️ Özel (yaz)", "en": "✏️ Custom (type)"},
     "bld_custom": {"tr": "Özel değer", "en": "Custom value"},
@@ -506,6 +513,15 @@ def _load_sample():
     kind = st.session_state.get("_pre_map", {}).get(st.session_state.get("st_sample_sel"))
     if kind:
         st.session_state["tok"] = _demo_token(kind)
+
+
+def _wordlist():
+    from tokenguard.config import DEFAULT_WORDLIST
+    try:
+        return [w for w in DEFAULT_WORDLIST.read_text(encoding="utf-8",
+                                                      errors="ignore").splitlines() if w.strip()]
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def loc_finding(f):
@@ -998,6 +1014,13 @@ with tab_build:
 
     st.subheader(t("bld_title"))
     st.info(t("bld_intro"))
+
+    with st.expander(t("bld_wordlist")):
+        _words = _wordlist()
+        st.caption(t("bld_wordlist_note", n=len(_words)))
+        _wcols = st.columns(5)
+        for _i, _w in enumerate(_words):
+            _wcols[_i % 5].markdown(f"`{_w}`")
 
     _STRONG = "k9$Vq2!xLr8#Tz4@pW7&nB1^mE6*hY3%ZaCdEf"
     c1, c2 = st.columns(2)
